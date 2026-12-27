@@ -42,6 +42,28 @@ app.get("/", (req, res) => {
   res.send("DriveFleet server is running");
 });
 
+// ================= Cars =================
+
+// get all cars
+app.get("/cars", async (req, res) => {
+  const cars = await carsCollection.find().sort({ created_at: -1 }).toArray();
+  res.send(cars);
+});
+
+// get one car by id
+app.get("/cars/:id", async (req, res) => {
+  const id = req.params.id;
+  if (!ObjectId.isValid(id)) {
+    return res.status(404).send({ message: "Car not found" });
+  }
+
+  const car = await carsCollection.findOne({ _id: new ObjectId(id) });
+  if (!car) {
+    return res.status(404).send({ message: "Car not found" });
+  }
+  res.send(car);
+});
+
 app.listen(port, () => {
   console.log(`DriveFleet server is running on port ${port}`);
 });
