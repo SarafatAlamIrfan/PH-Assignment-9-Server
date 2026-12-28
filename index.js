@@ -64,6 +64,29 @@ app.get("/cars/:id", async (req, res) => {
   res.send(car);
 });
 
+// add a new car
+app.post("/cars", async (req, res) => {
+  const car = req.body;
+
+  const newCar = {
+    car_name: car.car_name,
+    daily_price: Number(car.daily_price),
+    car_type: car.car_type,
+    image_url: car.image_url,
+    seat_capacity: Number(car.seat_capacity),
+    pickup_location: car.pickup_location,
+    description: car.description,
+    availability: car.availability || "Available",
+    booking_count: 0,
+    owner_email: car.owner_email,
+    owner_name: car.owner_name,
+    created_at: new Date(),
+  };
+
+  const result = await carsCollection.insertOne(newCar);
+  res.send(result);
+});
+
 app.listen(port, () => {
   console.log(`DriveFleet server is running on port ${port}`);
 });
