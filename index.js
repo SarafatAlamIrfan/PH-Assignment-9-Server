@@ -174,6 +174,65 @@ app.post("/cars", verifyToken, async (req, res) => {
   res.send(result);
 });
 
+// cars added by the logged in user (private)
+app.get("/my-cars", verifyToken, async (req, res) => {
+  const cars = await carsCollection
+    .find({ owner_email: req.user.email })
+    .sort({ created_at: -1 })
+    .toArray();
+  res.send(cars);
+});
+
+// update own car (private)
+app.patch("/cars/:id", verifyToken, async (req, res) => {
+  const id = req.params.id;
+  if (!ObjectId.isValid(id)) {
+    return res.status(404).send({ message: "Car not found" });
+  }
+
+  const car = await carsCollection.findOne({ _id: new ObjectId(id) });
+  if (!car) {
+    return res.status(404).send({ message: "Car not found" });
+  }
+  if (car.owner_email !== req.user.email) {
+    return res.status(403).send({ message: "You can only update your own cars" });
+  }
+
+  const data = req.body;
+  const updatedCar = {
+    $set: {
+      daily_price: Number(data.daily_price),
+      description: data.description,
+      availability: data.availability,
+      image_url: data.image_url,
+      car_type: data.car_type,
+      pickup_location: data.pickup_location,
+    },
+  };
+
+  const result = await carsCollection.updateOne({ _id: new ObjectId(id) }, updatedCar);
+  res.send(result);
+});
+
+// delete own car (private)
+app.delete("/cars/:id", verifyToken, async (req, res) => {
+  const id = req.params.id;
+  if (!ObjectId.isValid(id)) {
+    return res.status(404).send({ message: "Car not found" });
+  }
+
+  const car = await carsCollection.findOne({ _id: new ObjectId(id) });
+  if (!car) {
+    return res.status(404).send({ message: "Car not found" });
+  }
+  if (car.owner_email !== req.user.email) {
+    return res.status(403).send({ message: "You can only delete your own cars" });
+  }
+
+  const result = await carsCollection.deleteOne({ _id: new ObjectId(id) });
+  res.send(result);
+});
+
 app.listen(port, () => {
   console.log(`DriveFleet server is running on port ${port}`);
 });
