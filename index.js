@@ -292,6 +292,32 @@ app.get("/my-bookings", verifyToken, async (req, res) => {
   res.send(bookings);
 });
 
+// cancel a booking (private - only the user who booked)
+app.delete("/bookings/:id", verifyToken, async (req, res) => {
+  const id = req.params.id;
+  if (!ObjectId.isValid(id)) {
+    return res.status(404).send({ message: "Booking not found" });
+  }
+
+  const booking = await bookingsCollection.findOne({ _id: new ObjectId(id) });
+  if (!booking) {
+    return res.status(404).send({ message: "Booking not found" });
+  }
+  if (booking.user_email !== req.user.email) {
+    return res.status(403).send({ message: "You can only cancel your own booking" });
+  }
+
+  const result = await bookingsCollection.deleteOne({ _id: new ObjectId(id) });
+
+  // reduce the booking count of the car
+  await carsCollection.updateOne(
+    { _id: new ObjectId(booking.car_id), booking_count: { $gt: 0 } },
+    { $inc: { booking_count: -1 } }
+  );
+
+  res.send(result);
+});
+
 // run the server locally (Vercel uses the exported app)
 if (!process.env.VERCEL) {
   app.listen(port, () => {

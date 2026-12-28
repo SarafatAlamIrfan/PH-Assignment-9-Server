@@ -10,6 +10,7 @@ Backend API for **DriveFleet**, a car rental platform. Built with Node.js, Expre
 - Search cars by name using MongoDB `$regex` and filter by car type
 - `booking_count` of a car increases with `$inc` after every booking
 - Owners can only update or delete their own cars
+- Users can cancel their own bookings (booking count goes down)
 
 ## API Endpoints
 
@@ -25,6 +26,7 @@ Backend API for **DriveFleet**, a car rental platform. Built with Node.js, Expre
 | DELETE | `/cars/:id` | Private (owner) | Delete a car |
 | POST | `/bookings` | Private | Book a car |
 | GET | `/my-bookings` | Private | Bookings of the logged in user |
+| DELETE | `/bookings/:id` | Private (booker) | Cancel a booking |
 
 ## Technologies
 
