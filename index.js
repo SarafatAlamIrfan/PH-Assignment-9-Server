@@ -1,5 +1,7 @@
 const express = require("express");
 const cors = require("cors");
+const cookieParser = require("cookie-parser");
+const jwt = require("jsonwebtoken");
 const { MongoClient, ServerApiVersion, ObjectId } = require("mongodb");
 require("dotenv").config();
 
@@ -14,6 +16,7 @@ app.use(
   })
 );
 app.use(express.json());
+app.use(cookieParser());
 
 // MongoDB connection
 const client = new MongoClient(process.env.MONGODB_URI, {
@@ -26,6 +29,8 @@ const client = new MongoClient(process.env.MONGODB_URI, {
 
 const db = client.db(process.env.DB_NAME || "drivefleet");
 const carsCollection = db.collection("cars");
+const usersCollection = db.collection("user");
+const sessionsCollection = db.collection("session");
 
 // make sure MongoDB is connected before every request
 // (if an old connection was closed, this opens a new one)
@@ -38,8 +43,72 @@ app.use(async (req, res, next) => {
   }
 });
 
+// cookie options for the JWT token
+const cookieOptions = {
+  httpOnly: true,
+  secure: process.env.NODE_ENV === "production",
+  sameSite: "lax",
+  maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
+};
+
+// verify JWT token from the httpOnly cookie
+const verifyToken = (req, res, next) => {
+  const token = req.cookies?.token;
+  if (!token) {
+    return res.status(401).send({ message: "Unauthorized access" });
+  }
+
+  jwt.verify(token, process.env.JWT_SECRET, (error, decoded) => {
+    if (error) {
+      return res.status(401).send({ message: "Unauthorized access" });
+    }
+    req.user = decoded;
+    next();
+  });
+};
+
 app.get("/", (req, res) => {
   res.send("DriveFleet server is running");
+});
+
+// ================= JWT =================
+
+// create a JWT token for the logged in user and store it in an httpOnly cookie
+app.post("/jwt", async (req, res) => {
+  // BetterAuth session cookie (name is different on https)
+  const sessionCookie =
+    req.cookies["__Secure-better-auth.session_token"] ||
+    req.cookies["better-auth.session_token"];
+
+  if (!sessionCookie) {
+    return res.status(401).send({ message: "Please login first" });
+  }
+
+  // cookie value looks like "token.signature"
+  const sessionToken = sessionCookie.split(".")[0];
+  const session = await sessionsCollection.findOne({ token: sessionToken });
+
+  if (!session || new Date(session.expiresAt) < new Date()) {
+    return res.status(401).send({ message: "Session expired, please login again" });
+  }
+
+  const user = await usersCollection.findOne({ _id: new ObjectId(session.userId) });
+  if (!user) {
+    return res.status(401).send({ message: "User not found" });
+  }
+
+  const token = jwt.sign(
+    { email: user.email, name: user.name },
+    process.env.JWT_SECRET,
+    { expiresIn: "7d" }
+  );
+
+  res.cookie("token", token, cookieOptions).send({ success: true });
+});
+
+// remove the token cookie on logout
+app.post("/logout", (req, res) => {
+  res.clearCookie("token", { ...cookieOptions, maxAge: 0 }).send({ success: true });
 });
 
 // ================= Cars =================
@@ -64,8 +133,8 @@ app.get("/cars/:id", async (req, res) => {
   res.send(car);
 });
 
-// add a new car
-app.post("/cars", async (req, res) => {
+// add a new car (private)
+app.post("/cars", verifyToken, async (req, res) => {
   const car = req.body;
 
   const newCar = {
@@ -78,8 +147,8 @@ app.post("/cars", async (req, res) => {
     description: car.description,
     availability: car.availability || "Available",
     booking_count: 0,
-    owner_email: car.owner_email,
-    owner_name: car.owner_name,
+    owner_email: req.user.email,
+    owner_name: req.user.name,
     created_at: new Date(),
   };
 
