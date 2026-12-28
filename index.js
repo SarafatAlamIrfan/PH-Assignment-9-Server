@@ -29,6 +29,7 @@ const client = new MongoClient(process.env.MONGODB_URI, {
 
 const db = client.db(process.env.DB_NAME || "drivefleet");
 const carsCollection = db.collection("cars");
+const bookingsCollection = db.collection("bookings");
 const usersCollection = db.collection("user");
 const sessionsCollection = db.collection("session");
 
@@ -231,6 +232,64 @@ app.delete("/cars/:id", verifyToken, async (req, res) => {
 
   const result = await carsCollection.deleteOne({ _id: new ObjectId(id) });
   res.send(result);
+});
+
+// ================= Bookings =================
+
+// book a car (private)
+app.post("/bookings", verifyToken, async (req, res) => {
+  const { carId, driverNeeded, specialNote } = req.body;
+
+  if (!ObjectId.isValid(carId)) {
+    return res.status(404).send({ message: "Car not found" });
+  }
+
+  const car = await carsCollection.findOne({ _id: new ObjectId(carId) });
+  if (!car) {
+    return res.status(404).send({ message: "Car not found" });
+  }
+  if (car.availability !== "Available") {
+    return res.status(400).send({ message: "This car is not available right now" });
+  }
+  if (car.owner_email === req.user.email) {
+    return res.status(400).send({ message: "You cannot book your own car" });
+  }
+
+  // driver costs extra per day
+  const driverCost = driverNeeded ? 25 : 0;
+
+  const booking = {
+    car_id: car._id,
+    car_name: car.car_name,
+    car_image: car.image_url,
+    car_type: car.car_type,
+    pickup_location: car.pickup_location,
+    daily_price: car.daily_price,
+    driver_needed: driverNeeded ? "Yes" : "No",
+    driver_cost: driverCost,
+    total_price: car.daily_price + driverCost,
+    special_note: specialNote || "",
+    user_email: req.user.email,
+    user_name: req.user.name,
+    booking_date: new Date(),
+    status: "Confirmed",
+  };
+
+  const result = await bookingsCollection.insertOne(booking);
+
+  // increase booking count of the car
+  await carsCollection.updateOne({ _id: car._id }, { $inc: { booking_count: 1 } });
+
+  res.send(result);
+});
+
+// bookings of the logged in user (private)
+app.get("/my-bookings", verifyToken, async (req, res) => {
+  const bookings = await bookingsCollection
+    .find({ user_email: req.user.email })
+    .sort({ booking_date: -1 })
+    .toArray();
+  res.send(bookings);
 });
 
 app.listen(port, () => {
