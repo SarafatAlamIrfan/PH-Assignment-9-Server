@@ -292,6 +292,11 @@ app.get("/my-bookings", verifyToken, async (req, res) => {
   res.send(bookings);
 });
 
-app.listen(port, () => {
-  console.log(`DriveFleet server is running on port ${port}`);
-});
+// run the server locally (Vercel uses the exported app)
+if (!process.env.VERCEL) {
+  app.listen(port, () => {
+    console.log(`DriveFleet server is running on port ${port}`);
+  });
+}
+
+module.exports = app;
