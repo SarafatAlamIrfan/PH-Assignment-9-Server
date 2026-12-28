@@ -256,7 +256,7 @@ app.post("/bookings", verifyToken, async (req, res) => {
   }
 
   // driver costs extra per day
-  const driverCost = driverNeeded ? 25 : 0;
+  const driverCost = driverNeeded ? 1500 : 0;
 
   const booking = {
     car_id: car._id,
