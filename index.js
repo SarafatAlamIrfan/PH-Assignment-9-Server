@@ -113,9 +113,27 @@ app.post("/logout", (req, res) => {
 
 // ================= Cars =================
 
-// get all cars
+// get all cars (search by name + filter by type)
 app.get("/cars", async (req, res) => {
-  const cars = await carsCollection.find().sort({ created_at: -1 }).toArray();
+  const { search, type, availability, limit } = req.query;
+  const query = {};
+
+  if (search) {
+    query.car_name = { $regex: search, $options: "i" };
+  }
+  if (type && type !== "All") {
+    query.car_type = type;
+  }
+  if (availability) {
+    query.availability = availability;
+  }
+
+  let cursor = carsCollection.find(query).sort({ created_at: -1 });
+  if (limit) {
+    cursor = cursor.limit(parseInt(limit));
+  }
+
+  const cars = await cursor.toArray();
   res.send(cars);
 });
 
